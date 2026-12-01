@@ -112,9 +112,57 @@ function runTaskThread() as void
                 ? "[rooibos coverage] WARNING: " ; stri(m.unmatchedEntries).trim() ; " coverage entries did not match the coverage model and were skipped."
                 ? "[rooibos coverage] This usually means the package mixes files from different builds - rebuild into a clean staging directory."
             end if
-            m.top.coverageResults = m.coverageMap
+            m.top.coverageResults = publishHits()
             return
         end if
     end while
 
+end function
+
+' Condenses the model to its sparse hit counts (the same shape printCoverageCounts emits:
+' one entry per file with hits, counts keyed by index into CodeCoverage.json) and hands
+' that across threads instead of the whole model. A task-thread field set blocks until the
+' render thread has deserialized the value, with a fixed engine timeout, and the full model
+' of a large app (every file with all lines, functions and branches) can exceed it. The
+' hits go through a file when tmp:/ is writable, so the field set itself stays tiny; if the
+' write fails they travel inline in the field, which is still far smaller than the model.
+function publishHits() as object
+    hits = []
+    fileIndex = 0
+    for each file in m.coverageMap.files
+        lineHits = {}
+        i = 0
+        for each line in file.lines
+            if line.totalHit > 0 then lineHits[stri(i).trim()] = line.totalHit
+            i++
+        end for
+        functionHits = {}
+        i = 0
+        for each func in file.functions
+            if func.totalHit > 0 then functionHits[stri(i).trim()] = func.totalHit
+            i++
+        end for
+        branchHits = {}
+        i = 0
+        for each block in file.blocks
+            armHits = []
+            anyHit = false
+            for each branch in block.branches
+                armHits.push(branch.totalHit)
+                if branch.totalHit > 0 then anyHit = true
+            end for
+            if anyHit then branchHits[stri(i).trim()] = armHits
+            i++
+        end for
+        if lineHits.count() > 0 or functionHits.count() > 0 or branchHits.count() > 0 then
+            hits.push({ "i": fileIndex, "l": lineHits, "f": functionHits, "b": branchHits })
+        end if
+        fileIndex++
+    end for
+
+    path = "tmp:/rooibos-coverage-hits.json"
+    if WriteAsciiFile(path, FormatJson(hits)) then
+        return { "hitsFile": path }
+    end if
+    return { "hits": hits }
 end function
