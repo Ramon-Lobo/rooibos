@@ -78,6 +78,9 @@ jobs:
           node-version: "18.20.4"
           package-manager-cache: false
       - run: npm ci
+      # build and test the unstamped tree: the stamp rewrites package.json (pins roku-deploy), which one spec asserts untouched
+      - run: npm run build
+      - run: npm test
       - name: Stamp the version (<upstream>-bt.<N>)
         env:
           N: ${{ inputs.n }}
@@ -101,8 +104,6 @@ jobs:
             echo "::error::Could not tell whether $VERSION is on npm (not a 404): $VIEW"
             exit 1
           fi
-      - run: npm run build
-      - run: npm test
       - name: Pack the tarball
         id: pack
         run: |
