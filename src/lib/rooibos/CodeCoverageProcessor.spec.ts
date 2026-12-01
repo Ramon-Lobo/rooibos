@@ -322,6 +322,27 @@ describe('RooibosPlugin', () => {
                 expect(brs).to.include(`= ${CodeCoverageLineType.code} then ' #LINE_TYPE_CODE#`);
             });
 
+            it('hands the task thread results across as sparse hits, never the whole model', async () => {
+                program.setFile('source/code.brs', `
+                    function new()
+                        c = 0
+                    end function
+                `);
+                program.validate();
+                await builder.transpile();
+
+                const brs = fsExtra.readFileSync(s`${_stagingFolderPath}/components/rooibos/CodeCoverage.brs`, 'utf8');
+                // a task-thread field set of the full model can outlast the engine's fixed
+                // cross-thread timeout, so only the condensed hits may be published
+                expect(brs).to.include('m.top.coverageResults = publishHits()');
+                expect(brs).to.not.include('m.top.coverageResults = m.coverageMap');
+                expect(brs).to.include('"hitsFile": path');
+
+                // and the consumer rebuilds the model from them on the main thread
+                const coverageBs = fsExtra.readFileSync(s`${__dirname}/../../../framework/src/source/rooibos/Coverage.bs`, 'utf8');
+                expect(coverageBs).to.include('rebuildModel');
+            });
+
             it('registers every runtime-reported line in the coverage model (no orphan reportLine calls)', async () => {
                 // the device consumer drops hits for lines missing from file.lines, so a
                 // reportLine call without a model entry is silently discarded coverage -

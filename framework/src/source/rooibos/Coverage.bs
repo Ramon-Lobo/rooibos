@@ -17,7 +17,60 @@ namespace rooibos.Coverage
         end if
         cc.unobserveFieldScoped("coverageResults")
 
-        return coverageResults
+        return rooibos.Coverage.rebuildModel(coverageResults)
+    end function
+
+    ' The task thread hands over only the sparse hit counts (see publishHits in
+    ' CodeCoverage.brs), because a field set of the whole model can exceed the engine's
+    ' fixed cross-thread timeout on large apps. Re-apply them to a fresh copy of the static
+    ' model so every consumer below still sees the full model with its hit totals. Writes use
+    ' exact-case bracket keys: the engine keeps parsed JSON keys case-preserved, so a dotted
+    ' write to a camelCase key (line.totalHit = n) does not update the value that reads see.
+    function rebuildModel(handover as dynamic) as dynamic
+        if handover = invalid or handover.files <> invalid then return handover ' already a full model
+        hits = handover.hits
+        if handover.hitsFile <> invalid then
+            hits = ParseJson(ReadAsciiFile(handover.hitsFile))
+            DeleteFile(handover.hitsFile)
+        end if
+        model = ParseJson(ReadAsciiFile("pkg:/components/rooibos/CodeCoverage.json"))
+        if model = invalid or hits = invalid then
+            ? "[rooibos coverage] ERROR: could not rebuild the coverage model from the task's hit counts"
+            return invalid
+        end if
+        for each entry in hits
+            file = model.files[entry.i]
+            if file <> invalid then
+                for each key in entry.l
+                    line = file.lines[val(key, 10)]
+                    if line <> invalid then
+                        line["totalHit"] = entry.l[key]
+                        file["lineTotalHit"] = file["lineTotalHit"] + 1
+                    end if
+                end for
+                for each key in entry.f
+                    func = file.functions[val(key, 10)]
+                    if func <> invalid then
+                        func["totalHit"] = entry.f[key]
+                        file["functionTotalHit"] = file["functionTotalHit"] + 1
+                    end if
+                end for
+                for each key in entry.b
+                    block = file.blocks[val(key, 10)]
+                    if block <> invalid then
+                        arms = entry.b[key]
+                        for a = 0 to arms.count() - 1
+                            branch = block.branches[a]
+                            if branch <> invalid and arms[a] > 0 then
+                                branch["totalHit"] = arms[a]
+                                file["branchTotalHit"] = file["branchTotalHit"] + 1
+                            end if
+                        end for
+                    end if
+                end for
+            end if
+        end for
+        return model
     end function
 
     function reportCodeCoverage(coverageResults as dynamic) as void
