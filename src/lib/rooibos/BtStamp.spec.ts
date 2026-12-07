@@ -103,6 +103,8 @@ describe('scripts/bt-stamp.js', function () {
         const out = JSON.parse(fs.readFileSync(path.join(clone, 'package.json'), 'utf8'));
         expect(out.brighttest.flags).to.eql(['coverage-dir', 'app-exit-grace', 'idle-timeout', 'continue-on-runtime-error']);
         expect(out.brighttest.queue).to.equal('bt/scratch');
+        // a patch the queue must never silently lose (regression: bt.3 shipped without it)
+        expect(out.brighttest.patches).to.have.property('ROO-COV-HANDOVER');
         expect(out.brighttest.pinned['roku-deploy']).to.equal(lock.packages['node_modules/roku-deploy'].version);
         expect(out.dependencies['roku-deploy']).to.equal(lock.packages['node_modules/roku-deploy'].version);
     });
