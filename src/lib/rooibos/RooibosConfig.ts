@@ -15,6 +15,15 @@ export interface RooibosConfig {
      */
     codeCoverage?: boolean;
     /**
+     * How the instrumented build reports hits to the coverage task. `"first"` (default)
+     * reports each line / function / branch once per component instance or thread, which
+     * keeps the cross-thread message queue (and memory) bounded on hot code; covered
+     * sets and percentages are the same as `"exact"`, but per-line hit counts are 1 per
+     * instance rather than the real execution count. `"exact"` sends one message per
+     * execution and gives real hit counts, at a large time/memory cost on hot loops.
+     */
+    coverageHitCounts?: 'first' | 'exact';
+    /**
      * @deprecated use `codeCoverage`. If both are set, `codeCoverage` wins.
      */
     isRecordingCodeCoverage?: boolean;
@@ -75,6 +84,11 @@ export function normalizeCodeCoverage(config: RooibosConfig): RooibosConfig {
         delete config.isRecordingCodeCoverage;
     }
     config.codeCoverage ??= false;
+    if (config.coverageHitCounts !== undefined && config.coverageHitCounts !== 'first' && config.coverageHitCounts !== 'exact') {
+        console.warn(`rooibos: unknown coverageHitCounts "${String(config.coverageHitCounts)}", using "first"`);
+        config.coverageHitCounts = 'first';
+    }
+    config.coverageHitCounts ??= 'first';
     return config;
 }
 

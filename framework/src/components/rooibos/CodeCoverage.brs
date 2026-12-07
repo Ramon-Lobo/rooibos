@@ -15,7 +15,7 @@ function runTaskThread() as void
     ' Per-file line lookups keyed by line number, built lazily on first hit (on the task
     ' thread, so the render thread never pays for index construction). The values are
     ' references to the same line AAs as file.lines, so mutating them updates the model.
-    m.lineIndexByFile = {}
+    m.lineIndexByFile = []
     ' Entries whose ids don't resolve in the model. Any nonzero count means the package
     ' mixes instrumentation passes (e.g. stale staged files from an earlier build whose
     ' baked-in ids alias different files in this build's CodeCoverage.json) - skip and
@@ -83,16 +83,17 @@ function runTaskThread() as void
                         m.unmatchedEntries++
                     end if
                 else if entry.r = 1 then ' #LINE_TYPE_CODE#
-                    fileKey = stri(entry.f).trim()
-                    lineIndex = m.lineIndexByFile[fileKey]
+                    lineIndex = m.lineIndexByFile[entry.f]
                     if lineIndex = invalid then
-                        lineIndex = {}
+                        lineIndex = []
                         for each line in file.lines
-                            lineIndex[stri(line.lineNumber).trim()] = line
+                            lineIndex[line.lineNumber] = line
                         end for
-                        m.lineIndexByFile[fileKey] = lineIndex
+                        m.lineIndexByFile[entry.f] = lineIndex
                     end if
-                    line = lineIndex[stri(entry.l).trim()]
+                    ' integer-indexed array (no per-event string work); guard the bound explicitly
+                    line = invalid
+                    if entry.l >= 0 and entry.l < lineIndex.count() then line = lineIndex[entry.l]
                     if line <> invalid then
                         if line.totalHit = 0 then
                             file.lineTotalHit++
