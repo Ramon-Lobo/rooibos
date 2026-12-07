@@ -96,6 +96,20 @@ describe('RooibosConfig code coverage resolution', () => {
         });
     });
 
+    describe('coverageHitCounts', () => {
+        it('defaults to first', () => {
+            expect(normalizeCodeCoverage({}).coverageHitCounts).to.equal('first');
+        });
+        it('keeps exact', () => {
+            expect(normalizeCodeCoverage({ coverageHitCounts: 'exact' }).coverageHitCounts).to.equal('exact');
+        });
+        it('falls back to first on an unknown value with a warning', () => {
+            const config: any = normalizeCodeCoverage({ coverageHitCounts: 'all' } as any);
+            expect(config.coverageHitCounts).to.equal('first');
+            expect(warnings).to.have.length(1);
+        });
+    });
+
     describe('plugin getConfig', () => {
         it('normalizes the deprecated option', () => {
             const config = (new RooibosPlugin() as any).getConfig({ isRecordingCodeCoverage: true });

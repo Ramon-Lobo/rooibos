@@ -50,7 +50,118 @@ interface LogicalTreeNode {
 
 export class CodeCoverageProcessor {
 
-    private coverageBrsTemplate = `
+    /**
+     * Default ("first") hit mode. Each helper keeps a per-`m` seen set and only messages the
+     * CodeCoverage task the first time a line / function / branch fires on that `m`. The
+     * seen flag is set only once the event is actually sent, so a hit that fires before the
+     * coverage node is reachable is not lost. Branch ids are nested under their block id
+     * (no assumption about how many branches a block has). Hit counts therefore collapse to
+     * 1 per `m` (component instance / thread); covered sets and percentages are unchanged.
+     */
+    private firstHitBrsTemplate = `
+        function RBS_CC_#ID#_reportLine(lineNumber)
+            _rbs_seen = m._rbs_sL#ID#
+            if _rbs_seen <> invalid
+                if _rbs_seen[lineNumber] = true then return true
+            end if
+            _rbs_ccn = m._rbs_ccn
+            if _rbs_ccn = invalid
+                _rbs_ccn = m?.global?._rbs_ccn
+                if _rbs_ccn <> invalid then m._rbs_ccn = _rbs_ccn
+            end if
+            if _rbs_ccn <> invalid
+                if _rbs_seen = invalid
+                    _rbs_seen = []
+                    m._rbs_sL#ID# = _rbs_seen
+                end if
+                _rbs_seen[lineNumber] = true
+                _rbs_ccn.entry = { "f": #ID#, "l": lineNumber, "r": ${CodeCoverageLineType.code} }
+            end if
+            return true
+        end function
+
+        function RBS_CC_#ID#_reportBranch(blockId, branchId)
+            _rbs_seen = m._rbs_sB#ID#
+            if _rbs_seen <> invalid
+                _rbs_blk = _rbs_seen[blockId]
+                if _rbs_blk <> invalid
+                    if _rbs_blk[branchId] = true then return true
+                end if
+            end if
+            _rbs_ccn = m._rbs_ccn
+            if _rbs_ccn = invalid
+                _rbs_ccn = m?.global?._rbs_ccn
+                if _rbs_ccn <> invalid then m._rbs_ccn = _rbs_ccn
+            end if
+            if _rbs_ccn <> invalid
+                if _rbs_seen = invalid
+                    _rbs_seen = []
+                    m._rbs_sB#ID# = _rbs_seen
+                end if
+                _rbs_blk = _rbs_seen[blockId]
+                if _rbs_blk = invalid
+                    _rbs_blk = []
+                    _rbs_seen[blockId] = _rbs_blk
+                end if
+                _rbs_blk[branchId] = true
+                _rbs_ccn.entry = { "f": #ID#, "bl": blockId, "br": branchId, "r": ${CodeCoverageLineType.branch} }
+            end if
+            return true
+        end function
+
+        function RBS_CC_#ID#_reportFunction(functionId)
+            _rbs_seen = m._rbs_sF#ID#
+            if _rbs_seen <> invalid
+                if _rbs_seen[functionId] = true then return true
+            end if
+            _rbs_ccn = m._rbs_ccn
+            if _rbs_ccn = invalid
+                _rbs_ccn = m?.global?._rbs_ccn
+                if _rbs_ccn <> invalid then m._rbs_ccn = _rbs_ccn
+            end if
+            if _rbs_ccn <> invalid
+                if _rbs_seen = invalid
+                    _rbs_seen = []
+                    m._rbs_sF#ID# = _rbs_seen
+                end if
+                _rbs_seen[functionId] = true
+                _rbs_ccn.entry = { "f": #ID#, "fn": functionId, "r": ${CodeCoverageLineType.function} }
+            end if
+            return true
+        end function
+
+        function RBS_CC_#ID#_branchValue(blockId, branchId, value)
+            _rbs_seen = m._rbs_sB#ID#
+            if _rbs_seen <> invalid
+                _rbs_blk = _rbs_seen[blockId]
+                if _rbs_blk <> invalid
+                    if _rbs_blk[branchId] = true then return value
+                end if
+            end if
+            _rbs_ccn = m._rbs_ccn
+            if _rbs_ccn = invalid
+                _rbs_ccn = m?.global?._rbs_ccn
+                if _rbs_ccn <> invalid then m._rbs_ccn = _rbs_ccn
+            end if
+            if _rbs_ccn <> invalid
+                if _rbs_seen = invalid
+                    _rbs_seen = []
+                    m._rbs_sB#ID# = _rbs_seen
+                end if
+                _rbs_blk = _rbs_seen[blockId]
+                if _rbs_blk = invalid
+                    _rbs_blk = []
+                    _rbs_seen[blockId] = _rbs_blk
+                end if
+                _rbs_blk[branchId] = true
+                _rbs_ccn.entry = { "f": #ID#, "bl": blockId, "br": branchId, "r": ${CodeCoverageLineType.branch} }
+            end if
+            return value
+        end function
+    `;
+
+    /** Exact-count mode (`coverageHitCounts: "exact"`): one cross-thread message per execution. */
+    private exactBrsTemplate = `
         function RBS_CC_#ID#_reportLine(lineNumber)
             _rbs_ccn = m._rbs_ccn
             if _rbs_ccn <> invalid
@@ -1421,7 +1532,8 @@ export class CodeCoverageProcessor {
     }
 
     public addBrsAPIText(file: BrsFile, astEditor: Editor) {
-        const astCodeToInject = Parser.parse(this.coverageBrsTemplate.replace(/\#ID\#/g, this.fileId.toString().trim())).ast.statements;
+        const template = this.config.coverageHitCounts === 'exact' ? this.exactBrsTemplate : this.firstHitBrsTemplate;
+        const astCodeToInject = Parser.parse(template.replace(/\#ID\#/g, this.fileId.toString().trim())).ast.statements;
         astEditor.arrayPush(file.ast.statements, ...astCodeToInject);
         for (let statement of astCodeToInject) {
             this.addedStatements.add(statement);

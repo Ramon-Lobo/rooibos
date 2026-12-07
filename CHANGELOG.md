@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## Unreleased
+### Changed
+ - Code coverage now reports each line, function and branch once per component instance by default, which bounds the cross-thread message queue on hot code (a 256k-iteration loop: 304 s / 4.3 GB down to about 9 s / 0.4 GB). Percentages are unchanged; hit counts are 1 per instance. Set `coverageHitCounts: "exact"` for per-execution counts.
+ - The coverage task indexes lines by integer instead of building a string key per event.
 
 ## [5.17.0](https://github.com/rokucommunity/rooibos/compare/5.16.6...v5.17.0) - 2026-10-06
 ### Added

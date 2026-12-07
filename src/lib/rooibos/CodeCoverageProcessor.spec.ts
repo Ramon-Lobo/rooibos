@@ -31,6 +31,7 @@ describe('RooibosPlugin', () => {
                 stagingFolderPath: _stagingFolderPath,
                 rooibos: {
                     codeCoverage: true,
+                    coverageHitCounts: 'exact',
                     coverageExcludedFiles: [
                         '**/*.coverageExcluded.bs'
                     ]
@@ -56,6 +57,69 @@ describe('RooibosPlugin', () => {
             builder.dispose();
             program.dispose();
             fsExtra.removeSync(tmpPath);
+        });
+
+        describe('hit reporting mode', () => {
+            const source = `
+                function hot(n)
+                    c = 0
+                    for i = 0 to n
+                        if c = 2
+                            c++
+                        end if
+                        c = iif(c > 1, 1, 2)
+                    end for
+                    return c
+                end function
+            `;
+
+            it('defaults to first-hit dedupe: per-m seen sets, set only when the event is sent', async () => {
+                (plugin.codeCoverageProcessor as any).config.coverageHitCounts = undefined;
+                program.setFile('source/code.brs', source);
+                program.validate();
+                expect(program.getDiagnostics()).to.be.empty;
+                await builder.transpile();
+                const a = getContents('source/code.brs');
+                for (const name of ['reportLine', 'reportBranch', 'reportFunction', 'branchValue']) {
+                    expect(a).to.include(`function RBS_CC_0_${name}(`);
+                }
+                expect(a).to.include('_rbs_seen = m._rbs_sL0');
+                expect(a).to.include('_rbs_seen = m._rbs_sF0');
+                expect(a).to.include('_rbs_seen = m._rbs_sB0');
+                // branches are nested under the block id: no packed block*N+branch key
+                expect(a).to.include('_rbs_blk[branchId] = true');
+                expect(a).not.to.match(/blockId \*/);
+                // the seen flag is written after the node lookup succeeds, immediately before the send
+                const line = a.slice(a.indexOf('function RBS_CC_0_reportLine'), a.indexOf('function RBS_CC_0_reportBranch'));
+                const write = line.lastIndexOf('_rbs_seen[lineNumber] = true');
+                expect(line.lastIndexOf('if _rbs_ccn <> invalid')).to.be.lessThan(write);
+                expect(write).to.be.lessThan(line.indexOf('_rbs_ccn.entry'));
+            });
+
+            it('exact mode keeps one message per execution (no seen sets)', async () => {
+                program.setFile('source/code.brs', source);
+                program.validate();
+                await builder.transpile();
+                const a = getContents('source/code.brs');
+                expect(a).to.include('function RBS_CC_0_reportLine(lineNumber)');
+                expect(a).not.to.include('_rbs_seen');
+                expect(a).not.to.include('_rbs_sL0');
+            });
+
+            it('instruments the same lines, functions and branches in both modes', async () => {
+                const calls = async (mode: string) => {
+                    (plugin.codeCoverageProcessor as any).config.coverageHitCounts = mode;
+                    plugin.codeCoverageProcessor.onBeforeProgramTranspile(program);
+                    program.setFile('source/code.brs', source);
+                    program.validate();
+                    await builder.transpile();
+                    return (getContents('source/code.brs').match(/RBS_CC_0_(reportLine|reportBranch|reportFunction|branchValue)\([^)]*\)/g) ?? []).filter(c => /\(\d/.test(c));
+                };
+                const exact = await calls('exact');
+                const first = await calls('first');
+                expect(first).to.eql(exact);
+                expect(first.length).to.be.greaterThan(0);
+            });
         });
 
         describe('basic brs tests', () => {
@@ -1919,6 +1983,7 @@ describe('RooibosPlugin', () => {
                 stagingFolderPath: _stagingFolderPath,
                 rooibos: {
                     codeCoverage: true,
+                    coverageHitCounts: 'exact',
                     isGlobalMethodMockingEnabled: true,
                     isGlobalMethodMockingEfficientMode: false
                 },

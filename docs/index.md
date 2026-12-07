@@ -179,6 +179,7 @@ Here is the information converted into a Markdown table:
 | reporter? @deprecated <sup>1</sup> | string          | The built-in reporter to use. Defaults to empty. Possible values are `console`, `junit`, and `mocha`.                                                                                              |
 | reporters? <sup>2</sup>            | string[]        | An array of factory functions/classes which implement `rooibos.BaseTestReporter`. Built-in reporters include `console`, `junit`, and `mocha`. Defaults to `["console"]`.                           |
 | codeCoverage?                      | boolean         | If true, the build is instrumented to record code coverage. Default is false. See [Generate code coverage](#generate-code-coverage).                                                               |
+| coverageHitCounts?                 | 'first' \| 'exact' | How instrumented code reports hits. `first` (default) reports each line, function and branch once per component instance or thread, keeping hot loops cheap; coverage percentages are the same, but LCOV hit counts are 1 per instance. `exact` sends one message per execution for real hit counts, at a large time and memory cost on hot code. See [Generate code coverage](#generate-code-coverage). |
 | coverageExcludedFiles?             | string[]        | Files (globs) that are not measured for code coverage, such as spec files and vendored libraries. See [Generate code coverage](#generate-code-coverage).                                           |
 | printLcov? @deprecated <sup>3</sup> | boolean         | If true, prints a full lcov report to the device console at the end of the run.                                                                                                                    |
 
@@ -1300,6 +1301,8 @@ Turn coverage on in the `rooibos` block of your `bsconfig.json`, and exclude any
     ]
 },
 ```
+
+By default each instrumented line, function and branch reports a hit once per component instance (or thread). Percentages are identical to exact counting, and a hot loop no longer floods the coverage task with one message per iteration. Hit counts in the reports are therefore 1 per instance rather than the real number of executions. If you need exact counts, set `"coverageHitCounts": "exact"` in the `rooibos` block; expect much higher time and memory on hot code.
 
 Alternatively, leave `codeCoverage` off in your bsconfig and pass `--code-coverage` to the CLI to turn coverage on for a single run.
 
