@@ -89,6 +89,7 @@ namespace rooibos
                         continue for
                     end if
 
+                    m.labelLeftovers(test)
                     isOk = m.runSuiteFunction(m.beforeEachFunctionName, "beforeEach", test)
 
                     if isOk then
@@ -152,6 +153,7 @@ namespace rooibos
                     return
                 end if
 
+                m.labelLeftovers(test)
                 isOk = m.runSuiteFunction(m.beforeEachFunctionName, "beforeEach", m.currentTest)
                 if isOk then
                     m.notifyReportersOnTestBegin(test)
@@ -207,6 +209,14 @@ namespace rooibos
             rooibos.common.logTrace("Indicating test suite is done")
             m.notifyReportersOnTestGroupComplete()
             rooibos.promises.resolve(true, m.deferred)
+        end function
+
+        ' Names the running test for the leftover report (see rooibos.Leftovers). A no-op without the engine node.
+        private function labelLeftovers(test as rooibos.Test)
+            runner = m.testSuite.testRunner
+            if runner <> invalid and runner.leftovers <> invalid then
+                runner.leftovers.beginTest(m.name + " > " + test.name)
+            end if
         end function
 
         private function runSuiteFunction(methodName as string, defaultMethodName as string, test = invalid as rooibos.Test) as boolean

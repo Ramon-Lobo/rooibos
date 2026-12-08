@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ## Unreleased
+### Added
+ - Leftover report. After each suite the runner asks the engine which Timers, Animations and Tasks the suite started and left running, and prints a `LEFTOVERS` line (and one `LEFTOVER` line per item, with the test that started it). Set `leftovers: "stop"` in the config to also stop them when the suite ends, or `"off"` to switch the check off. The default is `warn`. Only an engine with the non-device `BrsLeftovers` node can answer (the brighttest patched brs-node); on a device and on a stock engine the check does nothing.
+
 ### Changed
  - Code coverage now reports each line, function and branch once per component instance by default, which bounds the cross-thread message queue on hot code (a 256k-iteration loop: 304 s / 4.3 GB down to about 9 s / 0.4 GB). Percentages are unchanged; hit counts are 1 per instance. Set `coverageHitCounts: "exact"` for per-execution counts.
  - The coverage task indexes lines by integer instead of building a string key per event.
