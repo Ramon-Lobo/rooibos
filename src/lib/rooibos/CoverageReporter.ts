@@ -238,8 +238,12 @@ export function buildCoverageDataFromModel(model: CoverageMapJson, counts: Conde
 
             if (block.isIfArm && block.branches.length === 1) {
                 const ifLine = block.branches[0].line;
+                // first-hit mode records the `else if` child's line: the else arm is taken
+                // exactly when control reaches it (line counts are deduped, so line - arm
+                // cannot be used there)
+                const elseIfHit = block.ei !== undefined ? lineHitByNumber.get(block.ei) : undefined;
                 const evaluations = lineHitByNumber.get(ifLine) ?? 0;
-                hits.push(Math.max(0, evaluations - hits[0]));
+                hits.push(elseIfHit !== undefined ? elseIfHit : Math.max(0, evaluations - hits[0]));
                 locations.push(pointAt(ifLine, sourceCache.getIndentColumn(resolvedPath, ifLine)));
             }
 

@@ -297,6 +297,10 @@ export class CodeCoverageProcessor {
     private processedExpressions: Set<Expression>;
     /** IfStatements that are the elseBranch of another IfStatement (i.e. `else if` arms). */
     private elseIfChildren: Set<IfStatement>;
+    /** Empty else blocks added by first-hit mode so a fall-through is reported as a real arm. */
+    private syntheticElseBlocks: Set<Block>;
+    /** `else if` child -> the block entry of its parent if, which records the child's line as its else arm. */
+    private elseIfParentBlocks: Map<IfStatement, BranchCoverage>;
     /** Condition helper functions generated this file, appended to the AST after the walk. */
     private pendingHelpers: Array<Statement>;
     private helperCounter: number;
@@ -382,6 +386,8 @@ export class CodeCoverageProcessor {
         this.allocatedIfBlocks = new Map();
         this.processedExpressions = new Set();
         this.elseIfChildren = new Set();
+        this.syntheticElseBlocks = new Set();
+        this.elseIfParentBlocks = new Map();
         this.pendingHelpers = [];
         this.helperCounter = 0;
         this.coverageWarnings = [];
@@ -453,7 +459,7 @@ export class CodeCoverageProcessor {
                 // clause - line-granular tracking can't see it (the if line itself ran),
                 // but the arm's branch hit count is exactly the clause's execution count.
                 // nyc paints the TS equivalent (`if (x) return y;`) red this way.
-                const isInlineArm = statement.range.start.line === statement.range.end.line &&
+                const isInlineArm = !this.syntheticElseBlocks.has(statement) && statement.range.start.line === statement.range.end.line &&
                     statement.range.start.line + 1 === reserved.line;
                 // Both arms anchor to the if-statement's line so the I/E badge appears
                 // next to the `if` keyword in the rendered HTML, matching nyc's TS output.
@@ -525,6 +531,26 @@ export class CodeCoverageProcessor {
                     branches: []
                 });
 
+                // First-hit mode dedupes line hits to one per component instance, so the
+                // reporter cannot derive the implicit else as (line hits - arm hits): an if
+                // that takes both paths in one instance would show its else as uncovered.
+                // Give an else-less `if` an explicit empty `else`; the Block visitor then
+                // instruments it like any other arm. Exact mode keeps the count synthesis.
+                if (this.config.coverageHitCounts !== 'exact' && !ifStatement.elseBranch) {
+                    const elseBlock = new Block([], ifStatement.range);
+                    this.syntheticElseBlocks.add(elseBlock);
+                    this.astEditor.setProperty(ifStatement as any, 'elseBranch', elseBlock);
+                    this.astEditor.setProperty(ifStatement.tokens as any, 'else', createToken(TokenKind.Else, 'else'));
+                } else if (this.config.coverageHitCounts !== 'exact' && isIfStatement(ifStatement.elseBranch) && ifStatement.elseBranch.range &&
+                    ifStatement.elseBranch.range.start.line !== ifStatement.range.start.line) {
+                    // `else if`: the outer if's else arm is taken exactly when control reaches
+                    // the else-if's condition, i.e. when that line's (deduped) hit fires. Record
+                    // its line so the reporter reads the arm from it instead of line - arm.
+                    const blockEntry = this.foundBlocks.find(b => b.id === reservedId)!;
+                    blockEntry.ei = ifStatement.elseBranch.range.start.line + 1;
+                    this.elseIfParentBlocks.set(ifStatement.elseBranch, blockEntry);
+                }
+
                 // The if-line hit is normally reported by rewriting the condition to
                 // `RBS_CC_X_reportLine(N) and (<condition>)`. That adds one operator and one
                 // call to the condition's expression, so budget-check it against the &hae
@@ -586,6 +612,8 @@ export class CodeCoverageProcessor {
                 } else {
                     // An `else if` arm has no statement slot to fall back to; leave its line
                     // out of the report rather than risking an &hae on the device.
+                    // its parent can no longer read the else arm from that line
+                    delete this.elseIfParentBlocks.get(ifStatement)?.ei;
                     this.coverageWarnings.push(`line ${ifStatement.range.start.line + 1}: else-if condition too complex to instrument; line hit not tracked`);
                 }
             },
@@ -1672,6 +1700,11 @@ interface BranchCoverage {
      * else arm for single-arm ifs, so the report can flag never-taken falsy paths.
      */
     isIfArm: boolean;
+    /**
+     * First-hit mode only: 1-indexed line of this if's `else if` child. The else arm is
+     * taken exactly when that line is reached, so the reporter reads it from the line's hit.
+     */
+    ei?: number;
     branches: Array<{
         id: number;
         totalHit: number;

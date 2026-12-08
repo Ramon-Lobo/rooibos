@@ -117,8 +117,62 @@ describe('RooibosPlugin', () => {
                 };
                 const exact = await calls('exact');
                 const first = await calls('first');
-                expect(first).to.eql(exact);
+                // first mode additionally instruments the implicit else of an else-less if
+                // (see the next tests); everything else is identical
+                expect(first.filter(c => !c.startsWith('RBS_CC_0_reportBranch(0, 1)'))).to.eql(exact);
                 expect(first.length).to.be.greaterThan(0);
+            });
+
+            const implicitElseSource = `
+                function Hot_label(n)
+                    if n > 10 then return "big"
+                    if n > 5
+                        n = 1
+                    else if n > 3
+                        n = 2
+                    end if
+                    if n = 0 then
+                        n = 3
+                    else
+                        n = 4
+                    end if
+                    return "small"
+                end function
+            `;
+
+            const transpileModes = async (mode: string) => {
+                (plugin.codeCoverageProcessor as any).config.coverageHitCounts = mode;
+                plugin.codeCoverageProcessor.onBeforeProgramTranspile(program);
+                program.setFile('source/code.brs', implicitElseSource);
+                program.validate();
+                expect(program.getDiagnostics()).to.be.empty;
+                await builder.transpile();
+                return {
+                    code: getContents('source/code.brs'),
+                    model: fsExtra.readJsonSync(s`${_stagingFolderPath}/components/rooibos/CodeCoverage.json`)
+                };
+            };
+
+            it('first mode gives every else-less if (inline, block, else-if tail) an explicit instrumented else arm and links else-if ladders', async () => {
+                const { code, model } = await transpileModes('first');
+                const blocks = model.files[0].blocks;
+                // inline if, if with an else-if child, the else-if child, if/else. Every else
+                // arm is explicit except the outer's, which is the else-if child's line (`ei`).
+                expect(blocks.map(b => b.branches.length)).to.eql([2, 1, 2, 2]);
+                expect(blocks[1].ei).to.equal(6);
+                expect(blocks.filter(b => b.ei !== undefined)).to.have.length(1);
+                // the synthesized arm carries no inline clause range (there is no clause)
+                expect(blocks.flatMap(b => b.branches).filter(b => b.sc !== undefined)).to.have.length(1);
+                expect(code).to.match(/else\s+RBS_CC_0_reportBranch\(0, 1\)/);
+                expect(code).to.match(/else\s+RBS_CC_0_reportBranch\(2, 1\)/);
+                expect(code).not.to.match(/reportBranch\(1, 1\)/);
+            });
+
+            it('exact mode leaves else-less ifs single-armed (reporter synthesizes the else)', async () => {
+                const { code, model } = await transpileModes('exact');
+                expect(model.files[0].blocks.map(b => b.branches.length)).to.eql([1, 1, 1, 2]);
+                expect(model.files[0].blocks.filter(b => b.ei !== undefined)).to.have.length(0);
+                expect(code).not.to.match(/reportBranch\(0, 1\)/);
             });
         });
 
