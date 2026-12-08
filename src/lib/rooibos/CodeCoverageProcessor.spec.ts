@@ -461,6 +461,31 @@ describe('RooibosPlugin', () => {
                 expect(coverageBs).to.include('rebuildModel');
             });
 
+            it('keeps the coverage model out of the app and task isolates', async () => {
+                program.setFile('source/code.brs', `
+                    function new()
+                        c = 0
+                    end function
+                `);
+                program.validate();
+                await builder.transpile();
+
+                const brs = fsExtra.readFileSync(s`${_stagingFolderPath}/components/rooibos/CodeCoverage.brs`, 'utf8')
+                    .split('\n').filter(l => !l.trim().startsWith('\'')).join('\n');
+                // a parsed copy of the model costs about a gigabyte of interpreter heap on a
+                // real app, once per isolate: neither init() nor the task may load it
+                expect(brs).to.not.include('ParseJson');
+                expect(brs).to.not.include('CodeCoverage.json');
+                expect(brs).to.not.include('coverageMap');
+                // integer-indexed tallies, handed over keyed by line number for rebuildModel
+                expect(brs).to.include('m.lineHits[f]');
+                expect(brs).to.include('"ln": lineHits');
+                // the unmatched-entry warning needs the model, so it lives in the rebuild
+                const coverageBs = fsExtra.readFileSync(s`${__dirname}/../../../framework/src/source/rooibos/Coverage.bs`, 'utf8');
+                expect(coverageBs).to.include('entry.ln');
+                expect(coverageBs).to.include('did not match the coverage model');
+            });
+
             it('registers every runtime-reported line in the coverage model (no orphan reportLine calls)', async () => {
                 // the device consumer drops hits for lines missing from file.lines, so a
                 // reportLine call without a model entry is silently discarded coverage -
