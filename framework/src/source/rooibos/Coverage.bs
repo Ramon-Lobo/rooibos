@@ -275,6 +275,14 @@ namespace rooibos.Coverage
                     ifLine = block.branches[0].line
                     evaluations = hitsByLine[stri(ifLine).trim()] ?? 0
                     skipHits = evaluations - block.branches[0].totalHit
+                    ' First-hit mode dedupes line hits to one per instance, so line - arm
+                    ' under-counts an else taken in the same instance as the if arm. The
+                    ' processor records the else-if child's line (ei): the else arm is taken
+                    ' exactly when control reaches it. Same rule as CoverageReporter.ts.
+                    if block.ei <> invalid then
+                        elseIfHit = hitsByLine[stri(block.ei).trim()]
+                        if elseIfHit <> invalid then skipHits = elseIfHit
+                    end if
                     if skipHits < 0 then
                         skipHits = 0
                     end if
