@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
  - With the default `coverageHitCounts: "first"`, a covered implicit else (an `if` with no `else`, or the tail of an `else if` ladder) was reported as uncovered when its `if` line ran only once per instance. In first mode an else-less `if` now gets an explicit instrumented empty `else`, and an `if` followed by `else if` records the else-if line as its else arm. Exact mode is unchanged.
+ - With the default `coverageHitCounts: "first"`, the LCOV the engine prints (the console `+-=-coverage` block) now counts the else arm of an `else if` ladder as covered when it ran, as the `--coverage-dir` report already did. Before, its else arms showed 0 hits and branch coverage dropped against `exact`; the covered set is now identical in both modes.
 
 ## [5.17.0](https://github.com/rokucommunity/rooibos/compare/5.16.6...v5.17.0) - 2026-10-06
 ### Added
