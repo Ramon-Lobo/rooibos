@@ -82,7 +82,11 @@ namespace rooibos
 
             if m.deferred <> invalid then
                 m.recordExecutionTimeWhenDone()
-                m.registerTimeout()
+                ' A test that already finished needs no timeout timer. A started Timer (and through its
+                ' observer the whole suite node) stays alive until it fires.
+                if not rooibos.promises.isComplete(m.deferred) then
+                    m.registerTimeout()
+                end if
             else
                 m.recordExecutionTime()
             end if

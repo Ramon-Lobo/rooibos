@@ -272,6 +272,7 @@ namespace rooibos
                     else
                         rooibos.common.logError(`The node test ${testSuite.name} did not indicate test completion. Did you call m.done() in your test? Did you correctly configure your node test? Please refer to : https://github.com/rokucommunity/rooibos/blob/master/docs/index.md#testing-scenegraph-nodes`)
                     end if
+                    testSuite.deferred = invalid
                     m.testScene.removeChild(node)
                     return
 
@@ -293,10 +294,14 @@ namespace rooibos
                 realGroup = testSuite.groups[i]
                 realGroup.stats.merge(group.stats)
                 realGroup.hasFailures = group.hasFailures
+                realGroup.deferred = invalid
                 realGroup.tests = []
                 for testDataIndex = 0 to group.testsData.count() - 1
                     testData = group.testsData[testDataIndex]
                     realTest = new rooibos.Test(m, testData, testSuite)
+                    ' This Test only mirrors the result that the node reported. It never runs, so it
+                    ' needs no promise node.
+                    realTest.deferred = invalid
                     realGroup.tests.push(realTest)
                     test = group.tests[testDataIndex]
                     realTest.result.merge(test.result)

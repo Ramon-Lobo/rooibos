@@ -1,0 +1,42 @@
+import "pkg:/source/rooibos/BaseTestSuite.bs"
+
+namespace tests
+    @async(1000)
+    @SGNode("NodeExample")
+    @suite
+    class NodeTestRetentionTests extends rooibos.BaseTestSuite
+
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        @describe("Node tests that finish before the timeout")
+        '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+        @async(500)
+        @it("async test that completes inside its own body")
+        function _()
+            m.assertTrue(true)
+            m.done()
+        end function
+
+        @async(500)
+        @it("async test that completes after a short delay")
+        function _()
+            callbackFunction = function()
+                m.testSuite.assertTrue(true)
+                m.testSuite.done()
+            end function
+
+            delayCall(0.02, callbackFunction)
+        end function
+
+        @it("sync test in a node suite")
+        function _()
+            m.assertTrue(true)
+        end function
+
+        @it("a mirrored test keeps its recorded result")
+        function _()
+            m.assertEqual(1 + 1, 2)
+        end function
+
+    end class
+end namespace
