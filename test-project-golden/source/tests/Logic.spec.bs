@@ -1,0 +1,33 @@
+namespace tests
+  @suite("logic")
+  class LogicTests extends rooibos.BaseTestSuite
+    @describe("grade")
+    @it("walks the else-if ladder")
+    function _()
+      m.assertEqual(Logic_grade(95), "a")
+      m.assertEqual(Logic_grade(85), "b")
+      m.assertEqual(Logic_grade(75), "c")
+      m.assertEqual(Logic_grade(10), "f")
+    end function
+
+    @it("takes the explicit else only")
+    function _()
+      m.assertEqual(Logic_grade(95), "a")
+    end function
+
+    @describe("sign and sum")
+    @it("covers one-armed ifs")
+    function _()
+      m.assertEqual(Logic_sign(5), 1)
+      m.assertEqual(Logic_sign(-5), -1)
+      m.assertEqual(Logic_sign(0), 0)
+      m.assertEqual(Logic_sum(10), 25)
+    end function
+
+    @it("loops and for each")
+    function _()
+      m.assertEqual(Logic_count([1, invalid, 3]), 2)
+      m.assertEqual(Logic_sum(1), -1)
+    end function
+  end class
+end namespace

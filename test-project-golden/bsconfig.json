@@ -1,0 +1,16 @@
+{
+    "rootDir": ".",
+    "files": ["manifest", "source/**/*", "!source/main.brs"],
+    "stagingDir": ".staging",
+    "createPackage": false,
+    "autoImportComponentScript": true,
+    "diagnosticFilters": [1107, 1140],
+    "rooibos": {
+        "codeCoverage": true,
+        "testsFilePattern": "**/*.spec.bs",
+        "catchCrashes": false,
+        "failFast": false,
+        "printLcov": true,
+        "showOnlyFailures": false
+    }
+}

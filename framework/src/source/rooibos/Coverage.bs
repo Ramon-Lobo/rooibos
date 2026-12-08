@@ -22,13 +22,20 @@ namespace rooibos.Coverage
 
     ' The task thread hands over only the sparse hit counts (see publishHits in
     ' CodeCoverage.brs), because a field set of the whole model can exceed the engine's
-    ' fixed cross-thread timeout on large apps. Re-apply them to a fresh copy of the static
-    ' model so every consumer below still sees the full model with its hit totals. Writes use
-    ' exact-case bracket keys: the engine keeps parsed JSON keys case-preserved, so a dotted
-    ' write to a camelCase key (line.totalHit = n) does not update the value that reads see.
+    ' fixed cross-thread timeout on large apps. The task never loads the model, so this is
+    ' the one place hits are joined to it: re-apply them to a fresh copy of the static
+    ' model so every consumer below still sees the full model with its hit totals. Line hits
+    ' arrive keyed by line NUMBER ("ln") and are mapped to the model's line entries here;
+    ' function and branch hits are keyed by model index. Entries that do not resolve in the
+    ' model are skipped and tallied (a nonzero count means the package mixes instrumentation
+    ' passes). Writes use exact-case bracket keys: the engine keeps parsed JSON keys
+    ' case-preserved, so a dotted write to a camelCase key (line.totalHit = n) does not
+    ' update the value that reads see.
     function rebuildModel(handover as dynamic) as dynamic
         if handover = invalid or handover.files <> invalid then return handover ' already a full model
         hits = handover.hits
+        unmatched = 0
+        if handover.unmatched <> invalid then unmatched = handover.unmatched
         if handover.hitsFile <> invalid then
             hits = ParseJson(ReadAsciiFile(handover.hitsFile))
             DeleteFile(handover.hitsFile)
@@ -40,19 +47,35 @@ namespace rooibos.Coverage
         end if
         for each entry in hits
             file = model.files[entry.i]
-            if file <> invalid then
-                for each key in entry.l
-                    line = file.lines[val(key, 10)]
-                    if line <> invalid then
-                        line["totalHit"] = entry.l[key]
-                        file["lineTotalHit"] = file["lineTotalHit"] + 1
-                    end if
-                end for
+            if file = invalid then
+                unmatched++
+            else
+                if entry.ln <> invalid and entry.ln.count() > 0 then
+                    ' line number -> line entry, integer-indexed. Later entries win on a
+                    ' duplicate line number, as the task-side index used to.
+                    lineIndex = []
+                    for each line in file.lines
+                        lineIndex[line.lineNumber] = line
+                    end for
+                    for each key in entry.ln
+                        lineNumber = val(key, 10)
+                        line = invalid
+                        if lineNumber >= 0 and lineNumber < lineIndex.count() then line = lineIndex[lineNumber]
+                        if line <> invalid then
+                            line["totalHit"] = entry.ln[key]
+                            file["lineTotalHit"] = file["lineTotalHit"] + 1
+                        else
+                            unmatched++
+                        end if
+                    end for
+                end if
                 for each key in entry.f
                     func = file.functions[val(key, 10)]
                     if func <> invalid then
                         func["totalHit"] = entry.f[key]
                         file["functionTotalHit"] = file["functionTotalHit"] + 1
+                    else
+                        unmatched++
                     end if
                 end for
                 for each key in entry.b
@@ -60,16 +83,26 @@ namespace rooibos.Coverage
                     if block <> invalid then
                         arms = entry.b[key]
                         for a = 0 to arms.count() - 1
-                            branch = block.branches[a]
-                            if branch <> invalid and arms[a] > 0 then
-                                branch["totalHit"] = arms[a]
-                                file["branchTotalHit"] = file["branchTotalHit"] + 1
+                            if arms[a] > 0 then
+                                branch = block.branches[a]
+                                if branch <> invalid then
+                                    branch["totalHit"] = arms[a]
+                                    file["branchTotalHit"] = file["branchTotalHit"] + 1
+                                else
+                                    unmatched++
+                                end if
                             end if
                         end for
+                    else
+                        unmatched++
                     end if
                 end for
             end if
         end for
+        if unmatched > 0 then
+            ? "[rooibos coverage] WARNING: " ; stri(unmatched).trim() ; " coverage entries did not match the coverage model and were skipped."
+            ? "[rooibos coverage] This usually means the package mixes files from different builds - rebuild into a clean staging directory."
+        end if
         return model
     end function
 
