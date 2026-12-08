@@ -93,6 +93,30 @@ describe('CoverageReporter', () => {
             } as CoverageModelJson;
         }
 
+        it('first-hit counts with an explicit else arm match exact counts on covered branch sets', () => {
+            const model = (twoArms: boolean) => ({
+                files: [{
+                    sourceFile: 'source/a.bs', sourcePath: 'core/source/a.bs',
+                    lines: [{ lineNumber: 2, totalHit: 0 }],
+                    lineTotalFound: 1, lineTotalHit: 0,
+                    functions: [], functionTotalFound: 0, functionTotalHit: 0,
+                    blocks: [{ id: 0, isIfArm: true, branches: twoArms
+                        ? [{ id: 0, totalHit: 0, line: 2 }, { id: 1, totalHit: 0, line: 2 }]
+                        : [{ id: 0, totalHit: 0, line: 2 }] }],
+                    branchTotalFound: 2, branchTotalHit: 0
+                }]
+            } as CoverageModelJson);
+            const file = path.join(tmpPath, 'core', 'source', 'a.bs');
+            // one single-line `if` taking both paths: exact counts the line twice, first-hit once
+            const exact = buildCoverageDataFromModel(model(false), parseCoverageCounts('{"i":0,"l":{"0":2},"b":{"0":[1]}}'), tmpPath)[file].b[0];
+            const first = buildCoverageDataFromModel(model(true), parseCoverageCounts('{"i":0,"l":{"0":1},"b":{"0":[1,1]}}'), tmpPath)[file].b[0];
+            expect(exact.map(h => h > 0)).to.eql([true, true]);
+            expect(first.map(h => h > 0)).to.eql(exact.map(h => h > 0));
+            // and the pre-fix first-hit shape (single arm, line capped at 1) is what lost the else
+            const lost = buildCoverageDataFromModel(model(false), parseCoverageCounts('{"i":0,"l":{"0":1},"b":{"0":[1]}}'), tmpPath)[file].b[0];
+            expect(lost).to.eql([1, 0]);
+        });
+
         it('builds statements, functions and branches from the model with sparse counts', () => {
             const counts = parseCoverageCounts('{"i":0,"l":{"0":5,"2":5},"f":{"0":5},"b":{"0":[3,2],"1":[2],"2":[4,0]}}');
             const data = buildCoverageDataFromModel(makeModel(), counts, tmpPath);
