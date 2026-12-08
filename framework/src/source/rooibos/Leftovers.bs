@@ -67,7 +67,12 @@ namespace rooibos
                 if label = "" then label = "(setup, beforeEach or outside a test)"
                 kind = item.type
                 if item.id <> "" then kind += "#" + item.id
-                print `LEFTOVER ${item.kind} ${kind} started in: ${label}`
+                ' where it started, when the engine says (BrsLeftovers items carry file and line from brs-node patch BRS-31)
+                where = ""
+                if item.file <> invalid and item.line <> invalid then
+                    where = ` at ${item.file}:${item.line}`
+                end if
+                print `LEFTOVER ${item.kind} ${kind} started in: ${label}${where}`
             end for
             return report
         end function
