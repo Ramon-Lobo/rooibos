@@ -140,6 +140,7 @@ export class RooibosSession {
                     return {
                         "reporters": ${this.getReportersList()}
                         "failFast": ${this.config.failFast ? 'true' : 'false'}
+                        "leftovers": "${this.config.leftovers === 'off' || this.config.leftovers === 'stop' ? this.config.leftovers : 'warn'}"
                         "sendHomeOnFinish": ${this.config.sendHomeOnFinish ? 'true' : 'false'}
                         "logLevel": ${this.config.logLevel ?? 0}
                         "showOnlyFailures": ${this.config.showOnlyFailures ? 'true' : 'false'}

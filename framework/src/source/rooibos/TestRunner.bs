@@ -1,5 +1,6 @@
 import "pkg:/source/rooibos/BaseTestSuite.bs"
 import "pkg:/source/rooibos/CommonUtils.bs"
+import "pkg:/source/rooibos/Leftovers.bs"
 import "pkg:/source/rooibos/ConsoleTestReporter.bs"
 import "pkg:/source/rooibos/Coverage.bs"
 import "pkg:/source/rooibos/RuntimeConfig.bs"
@@ -13,6 +14,7 @@ namespace rooibos
         public testReporters = []
         public nodeContext = invalid
         public config = invalid
+        public leftovers = invalid
         public testSuites = []
         private runtimeConfig = invalid
         private stats = invalid
@@ -33,6 +35,7 @@ namespace rooibos
             m.config = m.runtimeConfig.getRuntimeConfig()
 
             m.testReporters = m.getTestReporters()
+            m.leftovers = new rooibos.Leftovers(m.config.leftovers)
         end function
 
         ' Executes all tests for a project, as per the config
@@ -194,11 +197,13 @@ namespace rooibos
             if testSuite.groupsData <> invalid and testSuite.groupsData.count() > 0 then
                 m.testSuites.push(testSuite)
 
+                m.leftovers.beginSuite()
                 if testSuite.isNodeTest then
                     m.runNodeTest(testSuite)
                 else
                     testSuite.run()
                 end if
+                m.leftovers.endSuite(testSuite.name)
                 m.stats.merge(testSuite.stats)
             end if
         end function

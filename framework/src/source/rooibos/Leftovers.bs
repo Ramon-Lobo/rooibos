@@ -1,0 +1,75 @@
+namespace rooibos
+    ' Reports (and optionally stops) the Timers, Animations and Tasks a test suite left running.
+    '
+    ' Only an engine that has the non-device `BrsLeftovers` node (the brighttest patched brs-node) can say what is
+    ' running; on a device and on a stock engine `CreateObject("roSGNode", "BrsLeftovers")` returns invalid and
+    ' every method here does nothing.
+    '
+    ' mode "warn" (default) prints what is still running after each suite; "stop" also stops it; "off" does nothing.
+    ' @ignore
+    class Leftovers
+        public mode = "warn"
+        private harness = invalid
+
+        function new(mode = "warn" as dynamic)
+            if mode = "stop" or mode = "off" then
+                m.mode = mode
+            end if
+            if m.mode <> "off" then
+                ' a variable, not a literal: the BrighterScript validator rejects an unknown literal node type
+                nodeType = "BrsLeftovers"
+                m.harness = createObject("roSGNode", nodeType)
+                ' the framework's own one-shot Timers (rooibos.promises) are not the suite's: never report or stop them
+                if m.harness <> invalid then
+                    m.harness.ignoreIdPrefix = "__delay_"
+                end if
+            end if
+        end function
+
+        function isAvailable() as boolean
+            return m.harness <> invalid
+        end function
+
+        ' Remembers what is running now, so endSuite only reports what the suite started.
+        sub beginSuite()
+            if m.harness <> invalid then
+                m.harness.label = ""
+                m.harness.action = "mark"
+            end if
+        end sub
+
+        ' Stamps what starts from now on with the running test's name.
+        sub beginTest(label as string)
+            if m.harness <> invalid then
+                m.harness.label = label
+            end if
+        end sub
+
+        ' Prints what the suite left running (and stops it in "stop" mode). Returns the engine's report, or invalid.
+        function endSuite(suiteName as string) as dynamic
+            if m.harness = invalid then
+                return invalid
+            end if
+            m.harness.label = ""
+            if m.mode = "stop" then
+                m.harness.action = "stop"
+            else
+                m.harness.action = "report"
+            end if
+            report = m.harness.result
+            if report = invalid or report.total = invalid or report.total = 0 then
+                return report
+            end if
+            ' One parseable summary line, then one line per item (brighttest reads these).
+            print `LEFTOVERS timers=${report.timers} animations=${report.animations} tasks=${report.tasks} stopped=${report.stopped} suite=${suiteName}`
+            for each item in report.items
+                label = item.label
+                if label = "" then label = "(setup, beforeEach or outside a test)"
+                kind = item.type
+                if item.id <> "" then kind += "#" + item.id
+                print `LEFTOVER ${item.kind} ${kind} started in: ${label}`
+            end for
+            return report
+        end function
+    end class
+end namespace

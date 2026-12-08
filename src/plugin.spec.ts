@@ -4070,6 +4070,7 @@ describe('RooibosPlugin', () => {
                         rooibos_ConsoleTestReporter
                     ]
                     "failFast": true
+                    "leftovers": "warn"
                     "sendHomeOnFinish": true
                     "logLevel": 0
                     "showOnlyFailures": true
@@ -4130,6 +4131,7 @@ describe('RooibosPlugin', () => {
                             ${expected.join('\n                            ')}
                         ]
                         "failFast": true
+                        "leftovers": "warn"
                         "sendHomeOnFinish": true
                         "logLevel": 0
                         "showOnlyFailures": true
@@ -4152,6 +4154,38 @@ describe('RooibosPlugin', () => {
                 );
 
                 expect(runtimeConfigContents).to.eql(fullExpected);
+
+                destroyProgram();
+            }
+        });
+
+        it('writes the leftovers mode, defaulting to warn', async function test() {
+            this.timeout(10_000);
+            const cases: [any, string][] = [
+                [undefined, 'warn'],
+                ['warn', 'warn'],
+                ['stop', 'stop'],
+                ['off', 'off'],
+                ['nonsense', 'warn']
+            ];
+            for (const [value, expected] of cases) {
+                setupProgram({
+                    rootDir: _rootDir,
+                    stagingFolderPath: _stagingFolderPath,
+                    stagingDir: _stagingFolderPath,
+                    rooibos: value === undefined ? {} : { leftovers: value }
+                });
+
+                program.validate();
+                expect(program.getDiagnostics()).to.be.empty;
+
+                await builder.transpile();
+
+                const runtimeConfigContents = getFunctionContents(
+                    getContents('source/rooibos/RuntimeConfig.brs'),
+                    /^__rooibos_RuntimeConfig_method_getRuntimeConfig$/
+                );
+                expect(runtimeConfigContents).to.include(`"leftovers": "${expected}"`);
 
                 destroyProgram();
             }

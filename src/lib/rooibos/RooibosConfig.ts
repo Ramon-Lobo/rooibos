@@ -32,6 +32,12 @@ export interface RooibosConfig {
     logLevel?: RooibosLogLevel;
     showOnlyFailures?: boolean;
     failFast?: boolean;
+    /**
+     * What to do about Timers, Animations and Tasks a test suite leaves running (needs the brighttest patched
+     * brs-node engine; a device and a stock engine have nothing to report). `warn` (default) prints a `LEFTOVERS`
+     * line after the suite, `stop` also stops them, `off` does nothing.
+     */
+    leftovers?: 'off' | 'warn' | 'stop';
     printTestTimes?: boolean;
     /**
      * When true, the device also prints a plain, spec-compliant lcov report to the
