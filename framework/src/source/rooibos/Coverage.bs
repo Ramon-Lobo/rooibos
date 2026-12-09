@@ -177,6 +177,7 @@ namespace rooibos.Coverage
         ? "+-=-coverage-counts:start"
         ? `{"v":1}`
         fileIndex = 0
+        pendingBytes = 0
         for each file in coverageResults.files
             lineHits = {}
             i = 0
@@ -214,10 +215,15 @@ namespace rooibos.Coverage
             end for
 
             if lineHits.count() > 0 or functionHits.count() > 0 or branchHits.count() > 0 then
-                ? FormatJson({ "i": fileIndex, "l": lineHits, "f": functionHits, "b": branchHits })
-                ' Brief pause so console scrapers can drain the buffer (same reason as the
-                ' lcov printer, but the payload here is far smaller so the pause is too).
-                sleep(5)
+                countsLine = FormatJson({ "i": fileIndex, "l": lineHits, "f": functionHits, "b": branchHits })
+                ? countsLine
+                ' Brief pause so console scrapers can drain the buffer. Paced by bytes
+                ' printed (not per file) so small payloads do not each pay a pause.
+                pendingBytes += len(countsLine)
+                if pendingBytes >= 16384 then
+                    sleep(5)
+                    pendingBytes = 0
+                end if
             end if
             fileIndex++
         end for
@@ -227,6 +233,7 @@ namespace rooibos.Coverage
     function createLCovOutput(coverageResults as dynamic, logToConsole = true as boolean) as string
         ? "Generating lcov.info file..."
         fileResults = []
+        pendingBytes = 0
 
         for each file in coverageResults.files
             buffer = `TN:\n`
@@ -312,12 +319,22 @@ namespace rooibos.Coverage
             if logToConsole then
                 ? buffer
                 ' When logging to the console it is very possible to flood the buffer and cause the application to exit.
-                ' Sleep for a short amount of time so as to give console scrapers time to empty the buffer
-                sleep(30)
+                ' Pace by bytes printed rather than per file: one short sleep per ~16 KB gives
+                ' console scrapers time to empty the buffer without a pause after every
+                ' (often tiny) file record.
+                pendingBytes += len(buffer)
+                if pendingBytes >= 16384 then
+                    sleep(30)
+                    pendingBytes = 0
+                end if
             else
                 fileResults.push(buffer)
             end if
         end for
+
+        if logToConsole and pendingBytes > 0 then
+            sleep(30)
+        end if
 
         if not logToConsole then
             return fileResults.join(chr(10))
