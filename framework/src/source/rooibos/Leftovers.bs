@@ -72,9 +72,22 @@ namespace rooibos
                 if item.file <> invalid and item.line <> invalid then
                     where = ` at ${item.file}:${item.line}`
                 end if
-                print `LEFTOVER ${item.kind} ${kind} started in: ${label}${where}`
+                print `LEFTOVER ${item.kind} ${kind} started in: ${label}${m.createdSegment(item)}${where}`
             end for
             return report
+        end function
+
+        ' " created in: <label>" when the engine reports the label current when the node was constructed (brs-node
+        ' patch BRS-98) and it is not empty and differs from the label current when the node started; otherwise "".
+        function createdSegment(item as object) as string
+            created = item.createdLabel
+            if getInterface(created, "ifString") = invalid then
+                return ""
+            end if
+            if created = "" or created = item.label then
+                return ""
+            end if
+            return ` created in: ${created}`
         end function
     end class
 end namespace

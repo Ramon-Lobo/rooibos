@@ -4191,6 +4191,34 @@ describe('RooibosPlugin', () => {
             }
         });
 
+        it('prints a created-in segment on a LEFTOVER line only for a differing, non-empty createdLabel', async function test() {
+            this.timeout(10_000);
+            setupProgram({
+                rootDir: _rootDir,
+                stagingFolderPath: _stagingFolderPath,
+                stagingDir: _stagingFolderPath
+            });
+
+            program.validate();
+            expect(program.getDiagnostics()).to.be.empty;
+
+            await builder.transpile();
+
+            const leftovers = getContents('source/rooibos/Leftovers.brs');
+            const segment = getFunctionContents(leftovers, /^__rooibos_Leftovers_method_createdSegment$/);
+            // the segment is built only after the createdLabel is known to be a string, non-empty and not equal to the start label
+            expect(segment).to.match(/getInterface\(created, "ifString"\) = invalid/);
+            expect(segment).to.include('created = "" or created = item.label');
+            expect(segment).to.include('return (" created in: " + bslib_toString(created))');
+            // between the started-in label and the location, so an engine without the field prints the line as before
+            const printLine = leftovers.split('\n').find((line) => line.includes('LEFTOVER '));
+            expect(printLine).to.include(
+                'started in: " + bslib_toString(label) + bslib_toString(m.createdSegment(item)) + bslib_toString(where))'
+            );
+
+            destroyProgram();
+        });
+
         it('supports a custom shutdownDelay', async () => {
             setupProgram({
                 rootDir: _rootDir,
